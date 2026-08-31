@@ -10,6 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Штрих-коды Code 128</title>
+<script src="https://unpkg.com/@zxing/library@0.20.0/umd/index.min.js" defer></script>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='36' fill='%230b0b0f'/%3E%3Cg fill='%23fff'%3E%3Crect x='30' y='40' width='6' height='100'/%3E%3Crect x='42' y='40' width='3' height='100'/%3E%3Crect x='51' y='40' width='9' height='100'/%3E%3Crect x='66' y='40' width='3' height='100'/%3E%3Crect x='75' y='40' width='6' height='100'/%3E%3Crect x='87' y='40' width='9' height='100'/%3E%3Crect x='102' y='40' width='3' height='100'/%3E%3Crect x='111' y='40' width='6' height='100'/%3E%3Crect x='123' y='40' width='3' height='100'/%3E%3Crect x='132' y='40' width='9' height='100'/%3E%3Crect x='147' y='40' width='6' height='100'/%3E%3C/g%3E%3C/svg%3E">
 <style>
   :root{
@@ -217,6 +218,25 @@
   .modal .barcode-wrap{ margin-bottom:14px; }
   .field{ margin-bottom:14px; }
   .modal-close{ background:none; color:var(--muted); font-size:14px; width:auto; padding:6px 0; }
+
+  /* Scanner */
+  .scan-video-wrap{
+    position:relative;
+    background:#000;
+    border-radius:14px;
+    overflow:hidden;
+    aspect-ratio:3/4;
+    margin-bottom:14px;
+  }
+  .scan-video-wrap video{ width:100%; height:100%; object-fit:cover; display:block; }
+  .scan-frame{
+    position:absolute;
+    left:10%; right:10%; top:38%; bottom:38%;
+    border:2px solid var(--accent);
+    border-radius:10px;
+    box-shadow:0 0 0 2000px rgba(0,0,0,0.35);
+    pointer-events:none;
+  }
 </style>
 </head>
 <body>
@@ -236,6 +256,7 @@
   <div class="card">
     <label for="text">Текст или код</label>
     <input id="text" type="text" placeholder="Например: ABC-123456" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+    <button class="btn-secondary" id="scanBtn" style="margin-top:10px;" type="button">📷 Сканировать штрих-код</button>
 
     <div class="barcode-wrap" id="barcodeWrap" style="margin-top:14px;">
       <div class="placeholder" id="placeholder">Штрих-код появится здесь по мере ввода</div>
@@ -293,6 +314,19 @@
     </div>
     <button class="btn-primary" id="confirmCategoryBtn">Создать</button>
     <button class="modal-close" id="cancelCategoryBtn">Отмена</button>
+  </div>
+</div>
+
+<!-- Camera scan modal -->
+<div class="overlay" id="scanOverlay">
+  <div class="modal">
+    <h2>Сканирование штрих-кода</h2>
+    <div class="scan-video-wrap">
+      <video id="scanVideo" autoplay muted playsinline></video>
+      <div class="scan-frame"></div>
+    </div>
+    <div class="msg" id="scanMsg"></div>
+    <button class="modal-close" id="cancelScanBtn">Отмена</button>
   </div>
 </div>
 
@@ -498,6 +532,13 @@
   var exportBtn = document.getElementById("exportBtn");
   var importBtn = document.getElementById("importBtn");
   var importFile = document.getElementById("importFile");
+
+  var scanBtn = document.getElementById("scanBtn");
+  var scanOverlay = document.getElementById("scanOverlay");
+  var scanVideo = document.getElementById("scanVideo");
+  var scanMsg = document.getElementById("scanMsg");
+  var cancelScanBtn = document.getElementById("cancelScanBtn");
+  var scanReader = null;
 
   var currentValue = "";
   var currentValid = false;
@@ -906,6 +947,89 @@
       alert("Импортировано: разделов — " + addedCats + ", штрих-кодов — " + addedItems + ".");
     };
     reader.readAsText(file);
+  });
+
+  /* ---------- Camera scanner ---------- */
+  function setScanMsg(text, kind){
+    scanMsg.textContent = text || "";
+    scanMsg.className = "msg" + (kind ? " " + kind : "");
+  }
+
+  function stopScan(){
+    if (scanReader){
+      try { scanReader.reset(); } catch(e){}
+      scanReader = null;
+    }
+    if (scanVideo.srcObject){
+      try { scanVideo.srcObject.getTracks().forEach(function(t){ t.stop(); }); } catch(e){}
+      scanVideo.srcObject = null;
+    }
+  }
+
+  function onScanSuccess(text){
+    stopScan();
+    closeOverlay(scanOverlay);
+    var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    setter.call(textInput, text);
+    textInput.dispatchEvent(new Event("input", { bubbles: true }));
+    textInput.focus();
+  }
+
+  scanBtn.addEventListener("click", function(){
+    if (!window.ZXing){
+      alert("Модуль сканера ещё не загрузился. Проверьте интернет-соединение и попробуйте ещё раз.");
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      alert("Этот браузер не поддерживает доступ к камере.");
+      return;
+    }
+
+    setScanMsg("Наведите камеру на штрих-код…");
+    openOverlay(scanOverlay);
+
+    var hints = new Map();
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_128]);
+    scanReader = new ZXing.BrowserMultiFormatReader(hints);
+
+    scanReader.decodeFromConstraints(
+      { video: { facingMode: "environment" } },
+      scanVideo,
+      function(result, err){
+        if (result){
+          onScanSuccess(result.getText());
+        } else if (err && err.name !== "NotFoundException" && err.name !== "ChecksumException" && err.name !== "FormatException"){
+          if (err.name === "NotAllowedError"){
+            setScanMsg("Доступ к камере запрещён. Разрешите доступ в настройках браузера.", "error");
+          } else if (err.name === "NotFoundError"){
+            setScanMsg("Камера не найдена на этом устройстве.", "error");
+          } else if (err.name === "NotReadableError"){
+            setScanMsg("Камера уже используется другим приложением.", "error");
+          }
+        }
+      }
+    ).catch(function(err){
+      setScanMsg("Не удалось запустить камеру: " + (err && err.message ? err.message : err), "error");
+    });
+  });
+
+  cancelScanBtn.addEventListener("click", function(){
+    stopScan();
+    closeOverlay(scanOverlay);
+  });
+
+  scanOverlay.addEventListener("click", function(e){
+    if (e.target === scanOverlay){
+      stopScan();
+      closeOverlay(scanOverlay);
+    }
+  });
+
+  document.addEventListener("visibilitychange", function(){
+    if (document.hidden && scanOverlay.classList.contains("open")){
+      stopScan();
+      closeOverlay(scanOverlay);
+    }
   });
 
   /* ---------- Re-fit on resize / orientation change ---------- */
