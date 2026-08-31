@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Штрих-коды">
+<meta name="theme-color" content="#0b0b0f">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Штрих-коды Code 128</title>
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='36' fill='%230b0b0f'/%3E%3Cg fill='%23fff'%3E%3Crect x='30' y='40' width='6' height='100'/%3E%3Crect x='42' y='40' width='3' height='100'/%3E%3Crect x='51' y='40' width='9' height='100'/%3E%3Crect x='66' y='40' width='3' height='100'/%3E%3Crect x='75' y='40' width='6' height='100'/%3E%3Crect x='87' y='40' width='9' height='100'/%3E%3Crect x='102' y='40' width='3' height='100'/%3E%3Crect x='111' y='40' width='6' height='100'/%3E%3Crect x='123' y='40' width='3' height='100'/%3E%3Crect x='132' y='40' width='9' height='100'/%3E%3Crect x='147' y='40' width='6' height='100'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root{
+    color-scheme: dark;
+    --bg:#0b0b0f;
+    --card:#17171d;
+    --card-border:#2a2a33;
+    --text:#f2f2f5;
+    --muted:#9a9aa5;
+    --accent:#3b82f6;
+    --accent-text:#ffffff;
+    --danger:#ff6b6b;
+    --ok:#4ade80;
+    --input-bg:#0f0f14;
+    --chip-bg:#24242c;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    display:flex;
+    justify-content:center;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  .app{ width:100%; max-width:480px; }
+  h1{
+    font-size:22px;
+    font-weight:700;
+    margin: 4px 0 18px;
+    letter-spacing:-0.02em;
+  }
+  h1 span{ color:var(--muted); font-weight:500; font-size:15px; display:block; margin-top:4px; }
+  .card{
+    background:var(--card);
+    border:1px solid var(--card-border);
+    border-radius:18px;
+    padding:18px;
+    margin-bottom:16px;
+  }
+  label{
+    display:block;
+    font-size:13px;
+    color:var(--muted);
+    margin-bottom:8px;
+    font-weight:600;
+  }
+  input[type="text"], select{
+    width:100%;
+    background:var(--input-bg);
+    border:1px solid var(--card-border);
+    color:var(--text);
+    font-size:17px;
+    padding:13px 14px;
+    border-radius:12px;
+    outline:none;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    -webkit-appearance:none;
+    appearance:none;
+  }
+  select{ font-family:inherit; font-size:16px; }
+  input[type="text"]:focus, select:focus{ border-color:var(--accent); }
+  button{
+    -webkit-appearance:none;
+    border:none;
+    border-radius:12px;
+    font-size:16px;
+    font-weight:600;
+    padding:13px 16px;
+    cursor:pointer;
+    width:100%;
+    font-family:inherit;
+  }
+  .btn-primary{ background:var(--accent); color:var(--accent-text); }
+  .btn-primary:disabled{ opacity:0.4; }
+  .btn-row{ display:flex; gap:10px; margin-top:12px; }
+  .btn-secondary{ background:#24242c; color:var(--text); border:1px solid var(--card-border); }
+  .btn-danger{ background:rgba(255,107,107,0.12); color:var(--danger); border:1px solid rgba(255,107,107,0.35); }
+  .barcode-wrap{
+    background:#fff;
+    border-radius:14px;
+    padding:20px 12px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:130px;
+    overflow-x:auto;
+  }
+  canvas{ image-rendering: pixelated; }
+  .placeholder{ color:#8a8a93; text-align:center; font-size:14px; padding: 36px 10px; }
+  .value-label{
+    text-align:center;
+    margin-top:12px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    color:var(--muted);
+    font-size:14px;
+    word-break:break-all;
+  }
+  .msg{ font-size:13px; margin-top:10px; text-align:center; min-height:16px; }
+  .msg.error{ color:var(--danger); }
+  .msg.ok{ color:var(--ok); }
+  .hint{ font-size:12px; color:var(--muted); margin-top:8px; line-height:1.5; }
+  .install-banner{
+    display:none;
+    font-size:13px;
+    color:var(--muted);
+    background:var(--card);
+    border:1px solid var(--card-border);
+    border-radius:14px;
+    padding:12px 14px;
+    margin-bottom:16px;
+    line-height:1.5;
+  }
+
+  /* Category picker */
+  .category-bar{
+    display:flex;
+    gap:8px;
+    align-items:center;
+    margin-bottom:16px;
+  }
+  .category-bar select{
+    flex:1 1 auto;
+    min-width:0;
+    font-weight:600;
+  }
+  .cat-btn{
+    flex:0 0 auto;
+    width:48px;
+    height:48px;
+    padding:0;
+    font-size:19px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:var(--chip-bg);
+    color:var(--text);
+    border:1px solid var(--card-border);
+  }
+  .cat-btn-danger{ color:var(--danger); }
+  .cat-btn:disabled{ opacity:0.35; cursor:default; }
+
+  /* Saved list */
+  .section-title{ font-size:15px; font-weight:700; margin: 4px 2px 10px; }
+  .list{ display:flex; flex-direction:column; gap:10px; }
+  .item{
+    background:var(--card);
+    border:1px solid var(--card-border);
+    border-radius:16px;
+    padding:12px;
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+  .item-thumb{
+    background:#fff;
+    border-radius:8px;
+    padding:8px 6px;
+    flex:0 0 auto;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    max-width:110px;
+    overflow:hidden;
+  }
+  .item-body{ flex:1 1 auto; min-width:0; }
+  .item-title{ font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .item-value{ font-size:12px; color:var(--muted); font-family: ui-monospace, "SF Mono", Menlo, monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+  .item-chip{ display:inline-block; margin-top:6px; font-size:11px; color:var(--muted); background:var(--chip-bg); border-radius:999px; padding:2px 9px; }
+  .item-del{
+    flex:0 0 auto;
+    width:36px; height:36px;
+    border-radius:10px;
+    background:transparent;
+    color:var(--muted);
+    font-size:18px;
+    padding:0;
+  }
+  .empty{ color:var(--muted); font-size:14px; text-align:center; padding:30px 10px; }
+  .backup-card{ margin-top:20px; }
+
+  /* Modal */
+  .overlay{
+    display:none;
+    position:fixed; inset:0;
+    background:rgba(0,0,0,0.55);
+    align-items:flex-end;
+    justify-content:center;
+    z-index:50;
+  }
+  .overlay.open{ display:flex; }
+  .modal{
+    background:var(--card);
+    border:1px solid var(--card-border);
+    border-radius:20px 20px 0 0;
+    padding:20px 18px max(20px, env(safe-area-inset-bottom));
+    width:100%;
+    max-width:480px;
+    max-height:85vh;
+    overflow-y:auto;
+  }
+  .modal h2{ font-size:17px; margin:0 0 16px; }
+  .modal .barcode-wrap{ margin-bottom:14px; }
+  .field{ margin-bottom:14px; }
+  .modal-close{ background:none; color:var(--muted); font-size:14px; width:auto; padding:6px 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Штрих-коды<span>Code 128 · генерация вживую</span></h1>
+
+  <div class="install-banner" id="installBanner">
+    Совет: нажмите кнопку «Поделиться» в Safari и выберите «На экран «Домой»» — приложение будет открываться отдельной иконкой, как обычное.
+  </div>
+
+  <div class="category-bar">
+    <select id="categorySelect"></select>
+    <button type="button" class="cat-btn" id="addCategoryBtn" title="Новый раздел" aria-label="Новый раздел">+</button>
+    <button type="button" class="cat-btn cat-btn-danger" id="deleteCategoryBtn" title="Удалить раздел" aria-label="Удалить раздел">🗑</button>
+  </div>
+
+  <div class="card">
+    <label for="text">Текст или код</label>
+    <input id="text" type="text" placeholder="Например: ABC-123456" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+
+    <div class="barcode-wrap" id="barcodeWrap" style="margin-top:14px;">
+      <div class="placeholder" id="placeholder">Штрих-код появится здесь по мере ввода</div>
+      <canvas id="canvas" style="display:none"></canvas>
+    </div>
+    <div class="msg" id="msg"></div>
+
+    <button class="btn-primary" id="saveBtn" style="margin-top:6px;" disabled>Сохранить в раздел</button>
+    <div class="hint">Code 128 поддерживает буквы латиницы, цифры и знаки препинания (ASCII 32–126). Кириллица не поддерживается стандартом.</div>
+  </div>
+
+  <div class="section-title" id="listTitle">Сохранённые штрих-коды</div>
+  <div class="list" id="list"></div>
+
+  <div class="card backup-card">
+    <label>Резервная копия</label>
+    <div class="btn-row" style="margin-top:0;">
+      <button class="btn-secondary" id="exportBtn">Экспортировать</button>
+      <button class="btn-secondary" id="importBtn">Импортировать</button>
+    </div>
+    <input type="file" id="importFile" accept="application/json,.json" style="display:none">
+    <div class="hint">Сохраняйте копию файлом на случай смены устройства или адреса сайта — импорт добавляет данные, не удаляя существующие.</div>
+  </div>
+</div>
+
+<!-- Save modal -->
+<div class="overlay" id="saveOverlay">
+  <div class="modal">
+    <h2>Сохранить штрих-код</h2>
+    <div class="barcode-wrap" id="saveModalBarcodeWrap"></div>
+    <div class="field">
+      <label for="saveLabel">Название (необязательно)</label>
+      <input id="saveLabel" type="text" placeholder="Например: Роза красная" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="saveCategory">Раздел</label>
+      <select id="saveCategory"></select>
+    </div>
+    <div class="field" id="newCategoryField" style="display:none;">
+      <label for="saveNewCategory">Название нового раздела</label>
+      <input id="saveNewCategory" type="text" placeholder="Например: Цветы" autocomplete="off">
+    </div>
+    <button class="btn-primary" id="confirmSaveBtn">Сохранить</button>
+    <button class="modal-close" id="cancelSaveBtn">Отмена</button>
+  </div>
+</div>
+
+<!-- New category modal -->
+<div class="overlay" id="categoryOverlay">
+  <div class="modal">
+    <h2>Новый раздел</h2>
+    <div class="field">
+      <label for="categoryNameInput">Название раздела</label>
+      <input id="categoryNameInput" type="text" placeholder="Например: Цветы" autocomplete="off">
+    </div>
+    <button class="btn-primary" id="confirmCategoryBtn">Создать</button>
+    <button class="modal-close" id="cancelCategoryBtn">Отмена</button>
+  </div>
+</div>
+
+<!-- View item modal -->
+<div class="overlay" id="viewOverlay">
+  <div class="modal">
+    <h2 id="viewTitle">Штрих-код</h2>
+    <div class="barcode-wrap" id="viewBarcodeWrap"></div>
+    <div class="value-label" id="viewValue" style="margin-bottom:14px;"></div>
+    <div class="btn-row" style="margin-top:0;">
+      <button class="btn-secondary" id="viewSaveImageBtn">Сохранить изображение</button>
+      <button class="btn-danger" id="viewDeleteBtn">Удалить</button>
+    </div>
+    <button class="modal-close" id="viewCloseBtn">Закрыть</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- Code 128 (subset B) encoding ---------- */
+  var BARS = [
+    11011001100, 11001101100, 11001100110, 10010011000, 10010001100,
+    10001001100, 10011001000, 10011000100, 10001100100, 11001001000,
+    11001000100, 11000100100, 10110011100, 10011011100, 10011001110,
+    10111001100, 10011101100, 10011100110, 11001110010, 11001011100,
+    11001001110, 11011100100, 11001110100, 11101101110, 11101001100,
+    11100101100, 11100100110, 11101100100, 11100110100, 11100110010,
+    11011011000, 11011000110, 11000110110, 10100011000, 10001011000,
+    10001000110, 10110001000, 10001101000, 10001100010, 11010001000,
+    11000101000, 11000100010, 10110111000, 10110001110, 10001101110,
+    10111011000, 10111000110, 10001110110, 11101110110, 11010001110,
+    11000101110, 11011101000, 11011100010, 11011101110, 11101011000,
+    11101000110, 11100010110, 11101101000, 11101100010, 11100011010,
+    11101111010, 11001000010, 11110001010, 10100110000, 10100001100,
+    10010110000, 10010000110, 10000101100, 10000100110, 10110010000,
+    10110000100, 10011010000, 10011000010, 10000110100, 10000110010,
+    11000010010, 11001010000, 11110111010, 11000010100, 10001111010,
+    10100111100, 10010111100, 10010011110, 10111100100, 10011110100,
+    10011110010, 11110100100, 11110010100, 11110010010, 11011011110,
+    11011110110, 11110110110, 10101111000, 10100011110, 10001011110,
+    10111101000, 10111100010, 11110101000, 11110100010, 10111011110,
+    10111101110, 11101011110, 11110101110, 11010000100, 11010010000,
+    11010011100, 1100011101011
+  ];
+  var START_B = 104;
+  var STOP = 106;
+
+  function encodeCode128B(str){
+    var values = [START_B];
+    for (var i = 0; i < str.length; i++){
+      var code = str.charCodeAt(i);
+      if (code < 32 || code > 126){
+        throw new Error("UNSUPPORTED");
+      }
+      values.push(code - 32);
+    }
+    var checksum = values[0];
+    for (var j = 1; j < values.length; j++){
+      checksum += values[j] * j;
+    }
+    values.push(checksum % 103);
+    values.push(STOP);
+    return values;
+  }
+
+  function drawBarcode(canvas, text, opts){
+    opts = opts || {};
+    var barHeight = opts.height || 120;
+    var values = encodeCode128B(text);
+    var moduleWidths = [];
+    var totalModules = 0;
+    values.forEach(function(v){
+      var pattern = BARS[v].toString();
+      for (var k = 0; k < pattern.length; k++){
+        moduleWidths.push(pattern[k] === "1");
+        totalModules++;
+      }
+    });
+
+    // Quiet zone is 10 modules on each side, so total width in "module units" is totalModules + 20.
+    var scale = opts.scale;
+    if (!scale){
+      var maxScale = opts.maxScale || 3;
+      var minScale = opts.minScale || 0.05;
+      if (opts.fitWidth){
+        scale = opts.fitWidth / (totalModules + 20);
+        if (scale > maxScale) scale = maxScale;
+        if (scale < minScale) scale = minScale;
+      } else {
+        scale = maxScale;
+      }
+    }
+
+    var quiet = 10 * scale;
+    var width = totalModules * scale + quiet * 2;
+    var height = barHeight;
+
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+
+    var ctx = canvas.getContext("2d");
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.scale(dpr, dpr);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#000000";
+
+    var x = quiet;
+    moduleWidths.forEach(function(isBar){
+      if (isBar){
+        ctx.fillRect(x, 0, scale, height);
+      }
+      x += scale;
+    });
+
+    return canvas;
+  }
+
+  function availableCanvasWidth(wrapEl, fallback){
+    var w = wrapEl ? wrapEl.clientWidth : 0;
+    if (!w) return fallback || 300;
+    var cs = getComputedStyle(wrapEl);
+    var pad = parseFloat(cs.paddingLeft || 0) + parseFloat(cs.paddingRight || 0);
+    var avail = w - pad;
+    return avail > 20 ? avail : (fallback || 300);
+  }
+
+  /* ---------- Storage ---------- */
+  var STORE_KEY = "bc128:v1";
+
+  function uid(){
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+  }
+
+  function loadState(){
+    var raw;
+    try { raw = localStorage.getItem(STORE_KEY); } catch(e){ raw = null; }
+    if (raw){
+      try {
+        var parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.categories) && Array.isArray(parsed.items)){
+          return parsed;
+        }
+      } catch(e){ /* fall through to default */ }
+    }
+    var defaultCategoryId = uid();
+    return {
+      categories: [{ id: defaultCategoryId, name: "Общее", createdAt: Date.now() }],
+      items: []
+    };
+  }
+
+  function saveState(){
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){ /* storage unavailable */ }
+  }
+
+  var state = loadState();
+  var selectedTab = state.categories.length ? state.categories[0].id : "__all__";
+
+  /* ---------- DOM refs ---------- */
+  var textInput = document.getElementById("text");
+  var canvas = document.getElementById("canvas");
+  var barcodeWrap = document.getElementById("barcodeWrap");
+  var placeholder = document.getElementById("placeholder");
+  var msg = document.getElementById("msg");
+  var saveBtn = document.getElementById("saveBtn");
+  var categorySelect = document.getElementById("categorySelect");
+  var addCategoryBtn = document.getElementById("addCategoryBtn");
+  var deleteCategoryBtn = document.getElementById("deleteCategoryBtn");
+  var listEl = document.getElementById("list");
+  var listTitle = document.getElementById("listTitle");
+
+  var saveOverlay = document.getElementById("saveOverlay");
+  var saveModalBarcodeWrap = document.getElementById("saveModalBarcodeWrap");
+  var saveLabel = document.getElementById("saveLabel");
+  var saveCategory = document.getElementById("saveCategory");
+  var newCategoryField = document.getElementById("newCategoryField");
+  var saveNewCategory = document.getElementById("saveNewCategory");
+  var confirmSaveBtn = document.getElementById("confirmSaveBtn");
+  var cancelSaveBtn = document.getElementById("cancelSaveBtn");
+
+  var categoryOverlay = document.getElementById("categoryOverlay");
+  var categoryNameInput = document.getElementById("categoryNameInput");
+  var confirmCategoryBtn = document.getElementById("confirmCategoryBtn");
+  var cancelCategoryBtn = document.getElementById("cancelCategoryBtn");
+  var pendingCategoryThenTab = false;
+
+  var viewOverlay = document.getElementById("viewOverlay");
+  var viewTitle = document.getElementById("viewTitle");
+  var viewBarcodeWrap = document.getElementById("viewBarcodeWrap");
+  var viewValue = document.getElementById("viewValue");
+  var viewSaveImageBtn = document.getElementById("viewSaveImageBtn");
+  var viewDeleteBtn = document.getElementById("viewDeleteBtn");
+  var viewCloseBtn = document.getElementById("viewCloseBtn");
+  var viewingItemId = null;
+
+  var exportBtn = document.getElementById("exportBtn");
+  var importBtn = document.getElementById("importBtn");
+  var importFile = document.getElementById("importFile");
+
+  var currentValue = "";
+  var currentValid = false;
+
+  /* ---------- Live preview ---------- */
+  function setMsg(text, kind){
+    msg.textContent = text || "";
+    msg.className = "msg" + (kind ? " " + kind : "");
+  }
+
+  function updatePreview(){
+    var value = textInput.value.trim();
+    currentValue = value;
+    setMsg("");
+    if (!value){
+      canvas.style.display = "none";
+      placeholder.style.display = "block";
+      placeholder.textContent = "Штрих-код появится здесь по мере ввода";
+      currentValid = false;
+      saveBtn.disabled = true;
+      return;
+    }
+    try {
+      drawBarcode(canvas, value, { fitWidth: availableCanvasWidth(barcodeWrap), height: 120, maxScale: 3, minScale: 0.05 });
+      canvas.style.display = "block";
+      placeholder.style.display = "none";
+      currentValid = true;
+      saveBtn.disabled = false;
+    } catch (e) {
+      canvas.style.display = "none";
+      placeholder.style.display = "block";
+      placeholder.textContent = "—";
+      setMsg("Code 128 поддерживает только ASCII-символы (латиница, цифры, пунктуация). Кириллица не поддерживается.", "error");
+      currentValid = false;
+      saveBtn.disabled = true;
+    }
+  }
+
+  textInput.addEventListener("input", updatePreview);
+
+  /* ---------- Category picker ---------- */
+  function renderCategorySelect(){
+    categorySelect.innerHTML = "";
+
+    var allOpt = document.createElement("option");
+    allOpt.value = "__all__";
+    allOpt.textContent = "Все разделы";
+    categorySelect.appendChild(allOpt);
+
+    state.categories.forEach(function(cat){
+      var opt = document.createElement("option");
+      opt.value = cat.id;
+      opt.textContent = cat.name;
+      categorySelect.appendChild(opt);
+    });
+
+    categorySelect.value = selectedTab;
+    if (categorySelect.value !== selectedTab){
+      // Selected category no longer exists (e.g. was deleted) — fall back to "all".
+      selectedTab = "__all__";
+      categorySelect.value = "__all__";
+    }
+
+    deleteCategoryBtn.disabled = (selectedTab === "__all__");
+  }
+
+  categorySelect.addEventListener("change", function(){
+    selectedTab = categorySelect.value;
+    deleteCategoryBtn.disabled = (selectedTab === "__all__");
+    renderList();
+  });
+
+  addCategoryBtn.addEventListener("click", function(){
+    pendingCategoryThenTab = true;
+    categoryNameInput.value = "";
+    openOverlay(categoryOverlay);
+    setTimeout(function(){ categoryNameInput.focus(); }, 50);
+  });
+
+  deleteCategoryBtn.addEventListener("click", function(){
+    if (selectedTab === "__all__") return;
+    var cat = state.categories.find(function(c){ return c.id === selectedTab; });
+    if (!cat) return;
+    if (window.confirm('Удалить раздел «' + cat.name + '» и все штрих-коды в нём?')){
+      state.categories = state.categories.filter(function(c){ return c.id !== cat.id; });
+      state.items = state.items.filter(function(it){ return it.categoryId !== cat.id; });
+      selectedTab = "__all__";
+      saveState();
+      renderCategorySelect();
+      renderList();
+    }
+  });
+
+  /* ---------- List ---------- */
+  function categoryName(id){
+    var c = state.categories.find(function(c){ return c.id === id; });
+    return c ? c.name : "Без раздела";
+  }
+
+  function renderList(){
+    var items;
+    if (selectedTab === "__all__"){
+      items = state.items.slice();
+      listTitle.textContent = "Все штрих-коды";
+    } else {
+      items = state.items.filter(function(it){ return it.categoryId === selectedTab; });
+      listTitle.textContent = categoryName(selectedTab);
+    }
+    items.sort(function(a,b){ return b.createdAt - a.createdAt; });
+
+    listEl.innerHTML = "";
+    if (!items.length){
+      var empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "Здесь пока нет сохранённых штрих-кодов.";
+      listEl.appendChild(empty);
+      return;
+    }
+
+    items.forEach(function(item){
+      var row = document.createElement("div");
+      row.className = "item";
+
+      var thumb = document.createElement("div");
+      thumb.className = "item-thumb";
+      var thumbCanvas = document.createElement("canvas");
+      try {
+        drawBarcode(thumbCanvas, item.value, { fitWidth: 92, height: 46, maxScale: 1.4, minScale: 0.05 });
+      } catch(e) { /* skip broken thumbnail */ }
+      thumb.appendChild(thumbCanvas);
+
+      var body = document.createElement("div");
+      body.className = "item-body";
+      var title = document.createElement("div");
+      title.className = "item-title";
+      title.textContent = item.label || item.value;
+      var value = document.createElement("div");
+      value.className = "item-value";
+      value.textContent = item.value;
+      body.appendChild(title);
+      body.appendChild(value);
+      if (selectedTab === "__all__"){
+        var chip = document.createElement("span");
+        chip.className = "item-chip";
+        chip.textContent = categoryName(item.categoryId);
+        body.appendChild(chip);
+      }
+
+      var del = document.createElement("button");
+      del.className = "item-del";
+      del.textContent = "×";
+      del.addEventListener("click", function(e){
+        e.stopPropagation();
+        if (window.confirm("Удалить этот штрих-код?")){
+          state.items = state.items.filter(function(it){ return it.id !== item.id; });
+          saveState();
+          renderList();
+        }
+      });
+
+      row.appendChild(thumb);
+      row.appendChild(body);
+      row.appendChild(del);
+      row.addEventListener("click", function(){ openViewModal(item); });
+
+      listEl.appendChild(row);
+    });
+  }
+
+  /* ---------- Overlays ---------- */
+  function openOverlay(el){ el.classList.add("open"); }
+  function closeOverlay(el){ el.classList.remove("open"); }
+
+  [saveOverlay, categoryOverlay, viewOverlay].forEach(function(overlay){
+    overlay.addEventListener("click", function(e){
+      if (e.target === overlay) closeOverlay(overlay);
+    });
+  });
+
+  /* ---------- Save flow ---------- */
+  function populateSaveCategorySelect(){
+    saveCategory.innerHTML = "";
+    state.categories.forEach(function(cat){
+      var opt = document.createElement("option");
+      opt.value = cat.id;
+      opt.textContent = cat.name;
+      saveCategory.appendChild(opt);
+    });
+    var newOpt = document.createElement("option");
+    newOpt.value = "__new__";
+    newOpt.textContent = "+ Создать новый раздел…";
+    saveCategory.appendChild(newOpt);
+
+    if (selectedTab !== "__all__" && state.categories.some(function(c){ return c.id === selectedTab; })){
+      saveCategory.value = selectedTab;
+    } else if (state.categories.length){
+      saveCategory.value = state.categories[0].id;
+    }
+  }
+
+  saveCategory.addEventListener("change", function(){
+    newCategoryField.style.display = saveCategory.value === "__new__" ? "block" : "none";
+  });
+
+  saveBtn.addEventListener("click", function(){
+    if (!currentValid) return;
+    saveLabel.value = "";
+    newCategoryField.style.display = "none";
+    saveNewCategory.value = "";
+    populateSaveCategorySelect();
+    openOverlay(saveOverlay);
+
+    saveModalBarcodeWrap.innerHTML = "";
+    var modalCanvas = document.createElement("canvas");
+    try {
+      drawBarcode(modalCanvas, currentValue, { fitWidth: availableCanvasWidth(saveModalBarcodeWrap), height: 90, maxScale: 2.4, minScale: 0.05 });
+      saveModalBarcodeWrap.appendChild(modalCanvas);
+    } catch(e){ /* value already validated */ }
+  });
+
+  cancelSaveBtn.addEventListener("click", function(){ closeOverlay(saveOverlay); });
+
+  confirmSaveBtn.addEventListener("click", function(){
+    if (!currentValid || !currentValue) return;
+    var categoryId = saveCategory.value;
+
+    if (categoryId === "__new__"){
+      var name = saveNewCategory.value.trim();
+      if (!name){
+        saveNewCategory.focus();
+        return;
+      }
+      var newCat = { id: uid(), name: name, createdAt: Date.now() };
+      state.categories.push(newCat);
+      categoryId = newCat.id;
+    }
+
+    var item = {
+      id: uid(),
+      categoryId: categoryId,
+      value: currentValue,
+      label: saveLabel.value.trim(),
+      createdAt: Date.now()
+    };
+    state.items.push(item);
+    saveState();
+
+    selectedTab = categoryId;
+    renderCategorySelect();
+    renderList();
+    closeOverlay(saveOverlay);
+    setMsg("Сохранено в раздел «" + categoryName(categoryId) + "».", "ok");
+  });
+
+  /* ---------- New category flow (from tabs "+") ---------- */
+  confirmCategoryBtn.addEventListener("click", function(){
+    var name = categoryNameInput.value.trim();
+    if (!name){ categoryNameInput.focus(); return; }
+    var newCat = { id: uid(), name: name, createdAt: Date.now() };
+    state.categories.push(newCat);
+    saveState();
+    if (pendingCategoryThenTab){
+      selectedTab = newCat.id;
+    }
+    pendingCategoryThenTab = false;
+    renderCategorySelect();
+    renderList();
+    closeOverlay(categoryOverlay);
+  });
+  cancelCategoryBtn.addEventListener("click", function(){
+    pendingCategoryThenTab = false;
+    closeOverlay(categoryOverlay);
+  });
+
+  /* ---------- View / delete modal ---------- */
+  function openViewModal(item){
+    viewingItemId = item.id;
+    viewTitle.textContent = item.label || "Штрих-код";
+    viewValue.textContent = item.value;
+    openOverlay(viewOverlay);
+
+    viewBarcodeWrap.innerHTML = "";
+    var bigCanvas = document.createElement("canvas");
+    try {
+      drawBarcode(bigCanvas, item.value, { fitWidth: availableCanvasWidth(viewBarcodeWrap), height: 120, maxScale: 3, minScale: 0.05 });
+      viewBarcodeWrap.appendChild(bigCanvas);
+    } catch(e){
+      var errDiv = document.createElement("div");
+      errDiv.className = "placeholder";
+      errDiv.textContent = "Не удалось построить штрих-код.";
+      viewBarcodeWrap.appendChild(errDiv);
+    }
+  }
+
+  viewCloseBtn.addEventListener("click", function(){ closeOverlay(viewOverlay); });
+
+  viewDeleteBtn.addEventListener("click", function(){
+    if (!viewingItemId) return;
+    if (window.confirm("Удалить этот штрих-код?")){
+      state.items = state.items.filter(function(it){ return it.id !== viewingItemId; });
+      saveState();
+      renderList();
+      closeOverlay(viewOverlay);
+    }
+  });
+
+  viewSaveImageBtn.addEventListener("click", function(){
+    var c = viewBarcodeWrap.querySelector("canvas");
+    if (!c) return;
+    c.toBlob(function(blob){
+      if (!blob) return;
+      var fileName = "barcode-" + Date.now() + ".png";
+      var file = new File([blob], fileName, { type: "image/png" });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })){
+        navigator.share({ files: [file], title: "Штрих-код Code 128" }).catch(function(){});
+        return;
+      }
+
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+    }, "image/png");
+  });
+
+  /* ---------- Backup: export / import ---------- */
+  exportBtn.addEventListener("click", function(){
+    var payload = { app: "bc128", exportedAt: Date.now(), categories: state.categories, items: state.items };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    var stamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = "barcodes-backup-" + stamp + ".json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+  });
+
+  importBtn.addEventListener("click", function(){ importFile.click(); });
+
+  importFile.addEventListener("change", function(){
+    var file = importFile.files && importFile.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      importFile.value = "";
+      var data;
+      try { data = JSON.parse(reader.result); } catch(e){
+        alert("Не удалось прочитать файл — это не корректный JSON.");
+        return;
+      }
+      if (!data || !Array.isArray(data.categories) || !Array.isArray(data.items)){
+        alert("Файл не похож на резервную копию этого приложения.");
+        return;
+      }
+
+      var existingCatIds = {};
+      state.categories.forEach(function(c){ existingCatIds[c.id] = true; });
+      var addedCats = 0;
+      data.categories.forEach(function(c){
+        if (c && c.id && c.name && !existingCatIds[c.id]){
+          state.categories.push({ id: c.id, name: c.name, createdAt: c.createdAt || Date.now() });
+          existingCatIds[c.id] = true;
+          addedCats++;
+        }
+      });
+
+      var existingItemIds = {};
+      state.items.forEach(function(it){ existingItemIds[it.id] = true; });
+      var addedItems = 0;
+      data.items.forEach(function(it){
+        if (it && it.id && typeof it.value === "string" && !existingItemIds[it.id]){
+          var categoryId = existingCatIds[it.categoryId] ? it.categoryId : null;
+          if (!categoryId){
+            // Category from the backup is missing locally — recreate it as "Импортировано".
+            var fallback = state.categories.find(function(c){ return c.name === "Импортировано"; });
+            if (!fallback){
+              fallback = { id: uid(), name: "Импортировано", createdAt: Date.now() };
+              state.categories.push(fallback);
+              existingCatIds[fallback.id] = true;
+            }
+            categoryId = fallback.id;
+          }
+          state.items.push({
+            id: it.id,
+            categoryId: categoryId,
+            value: it.value,
+            label: it.label || "",
+            createdAt: it.createdAt || Date.now()
+          });
+          existingItemIds[it.id] = true;
+          addedItems++;
+        }
+      });
+
+      saveState();
+      renderCategorySelect();
+      renderList();
+      alert("Импортировано: разделов — " + addedCats + ", штрих-кодов — " + addedItems + ".");
+    };
+    reader.readAsText(file);
+  });
+
+  /* ---------- Re-fit on resize / orientation change ---------- */
+  var resizeTimer = null;
+  window.addEventListener("resize", function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(updatePreview, 100);
+  });
+
+  /* ---------- iOS install hint ---------- */
+  var isIOS = /iP(hone|od|ad)/.test(navigator.userAgent);
+  var isStandalone = window.navigator.standalone === true;
+  if (isIOS && !isStandalone){
+    document.getElementById("installBanner").style.display = "block";
+  }
+
+  /* ---------- Service worker ---------- */
+  if ("serviceWorker" in navigator){
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("sw.js").catch(function(){});
+    });
+  }
+
+  /* ---------- Init ---------- */
+  renderCategorySelect();
+  renderList();
+  updatePreview();
+})();
+</script>
+</body>
+</html>

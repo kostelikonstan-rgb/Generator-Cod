@@ -1,0 +1,15 @@
+{
+  "name": "Штрих-коды Code 128",
+  "short_name": "Штрих-коды",
+  "description": "Генератор и органайзер штрих-кодов Code 128 по разделам",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0b0f",
+  "theme_color": "#0b0b0f",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
