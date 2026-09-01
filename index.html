@@ -75,6 +75,25 @@
   }
   select{ font-family:inherit; font-size:16px; }
   input[type="text"]:focus, select:focus{ border-color:var(--accent); }
+  .input-wrap{ position:relative; }
+  .input-wrap input[type="text"]{ padding-right:46px; }
+  .input-clear{
+    position:absolute;
+    right:6px;
+    top:50%;
+    transform:translateY(-50%);
+    width:34px;
+    height:34px;
+    border-radius:50%;
+    background:var(--chip-bg);
+    color:var(--muted);
+    font-size:20px;
+    line-height:1;
+    padding:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
   button{
     -webkit-appearance:none;
     border:none;
@@ -218,6 +237,21 @@
   .modal .barcode-wrap{ margin-bottom:14px; }
   .field{ margin-bottom:14px; }
   .modal-close{ background:none; color:var(--muted); font-size:14px; width:auto; padding:6px 0; }
+  .view-title-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:16px; }
+  .view-title-row h2{ margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .icon-btn{
+    flex:0 0 auto;
+    width:34px; height:34px;
+    border-radius:9px;
+    background:var(--chip-bg);
+    color:var(--text);
+    border:1px solid var(--card-border);
+    font-size:15px;
+    padding:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
 
   /* Scanner */
   .scan-video-wrap{
@@ -249,13 +283,17 @@
 
   <div class="category-bar">
     <select id="categorySelect"></select>
+    <button type="button" class="cat-btn" id="editCategoryBtn" title="Переименовать раздел" aria-label="Переименовать раздел">✏️</button>
     <button type="button" class="cat-btn" id="addCategoryBtn" title="Новый раздел" aria-label="Новый раздел">+</button>
     <button type="button" class="cat-btn cat-btn-danger" id="deleteCategoryBtn" title="Удалить раздел" aria-label="Удалить раздел">🗑</button>
   </div>
 
   <div class="card">
     <label for="text">Текст или код</label>
-    <input id="text" type="text" placeholder="Например: ABC-123456" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+    <div class="input-wrap">
+      <input id="text" type="text" placeholder="Например: ABC-123456" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+      <button type="button" class="input-clear" id="clearTextBtn" aria-label="Очистить" style="display:none;">×</button>
+    </div>
     <button class="btn-secondary" id="scanBtn" style="margin-top:10px;" type="button">📷 Сканировать штрих-код</button>
 
     <div class="barcode-wrap" id="barcodeWrap" style="margin-top:14px;">
@@ -304,10 +342,10 @@
   </div>
 </div>
 
-<!-- New category modal -->
+<!-- New / rename category modal -->
 <div class="overlay" id="categoryOverlay">
   <div class="modal">
-    <h2>Новый раздел</h2>
+    <h2 id="categoryModalTitle">Новый раздел</h2>
     <div class="field">
       <label for="categoryNameInput">Название раздела</label>
       <input id="categoryNameInput" type="text" placeholder="Например: Цветы" autocomplete="off">
@@ -333,7 +371,17 @@
 <!-- View item modal -->
 <div class="overlay" id="viewOverlay">
   <div class="modal">
-    <h2 id="viewTitle">Штрих-код</h2>
+    <div class="view-title-row">
+      <h2 id="viewTitle">Штрих-код</h2>
+      <button type="button" class="icon-btn" id="editLabelBtn" title="Переименовать" aria-label="Переименовать">✏️</button>
+    </div>
+    <div class="field" id="editLabelField" style="display:none;">
+      <input id="editLabelInput" type="text" placeholder="Название (необязательно)" autocomplete="off">
+      <div class="btn-row">
+        <button class="btn-primary" id="saveLabelBtn">Сохранить</button>
+        <button class="btn-secondary" id="cancelLabelBtn">Отмена</button>
+      </div>
+    </div>
     <div class="barcode-wrap" id="viewBarcodeWrap"></div>
     <div class="value-label" id="viewValue" style="margin-bottom:14px;"></div>
     <div class="btn-row" style="margin-top:0;">
@@ -501,9 +549,11 @@
   var saveBtn = document.getElementById("saveBtn");
   var categorySelect = document.getElementById("categorySelect");
   var addCategoryBtn = document.getElementById("addCategoryBtn");
+  var editCategoryBtn = document.getElementById("editCategoryBtn");
   var deleteCategoryBtn = document.getElementById("deleteCategoryBtn");
   var listEl = document.getElementById("list");
   var listTitle = document.getElementById("listTitle");
+  var clearTextBtn = document.getElementById("clearTextBtn");
 
   var saveOverlay = document.getElementById("saveOverlay");
   var saveModalBarcodeWrap = document.getElementById("saveModalBarcodeWrap");
@@ -515,10 +565,12 @@
   var cancelSaveBtn = document.getElementById("cancelSaveBtn");
 
   var categoryOverlay = document.getElementById("categoryOverlay");
+  var categoryModalTitle = document.getElementById("categoryModalTitle");
   var categoryNameInput = document.getElementById("categoryNameInput");
   var confirmCategoryBtn = document.getElementById("confirmCategoryBtn");
   var cancelCategoryBtn = document.getElementById("cancelCategoryBtn");
   var pendingCategoryThenTab = false;
+  var editingCategoryId = null;
 
   var viewOverlay = document.getElementById("viewOverlay");
   var viewTitle = document.getElementById("viewTitle");
@@ -527,6 +579,11 @@
   var viewSaveImageBtn = document.getElementById("viewSaveImageBtn");
   var viewDeleteBtn = document.getElementById("viewDeleteBtn");
   var viewCloseBtn = document.getElementById("viewCloseBtn");
+  var editLabelBtn = document.getElementById("editLabelBtn");
+  var editLabelField = document.getElementById("editLabelField");
+  var editLabelInput = document.getElementById("editLabelInput");
+  var saveLabelBtn = document.getElementById("saveLabelBtn");
+  var cancelLabelBtn = document.getElementById("cancelLabelBtn");
   var viewingItemId = null;
 
   var exportBtn = document.getElementById("exportBtn");
@@ -553,6 +610,7 @@
     var value = textInput.value.trim();
     currentValue = value;
     setMsg("");
+    clearTextBtn.style.display = textInput.value ? "flex" : "none";
     if (!value){
       canvas.style.display = "none";
       placeholder.style.display = "block";
@@ -579,6 +637,13 @@
 
   textInput.addEventListener("input", updatePreview);
 
+  clearTextBtn.addEventListener("click", function(){
+    var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    setter.call(textInput, "");
+    textInput.focus();
+    updatePreview();
+  });
+
   /* ---------- Category picker ---------- */
   function renderCategorySelect(){
     categorySelect.innerHTML = "";
@@ -603,19 +668,37 @@
     }
 
     deleteCategoryBtn.disabled = (selectedTab === "__all__");
+    editCategoryBtn.disabled = (selectedTab === "__all__");
   }
 
   categorySelect.addEventListener("change", function(){
     selectedTab = categorySelect.value;
     deleteCategoryBtn.disabled = (selectedTab === "__all__");
+    editCategoryBtn.disabled = (selectedTab === "__all__");
     renderList();
   });
 
   addCategoryBtn.addEventListener("click", function(){
     pendingCategoryThenTab = true;
+    editingCategoryId = null;
+    categoryModalTitle.textContent = "Новый раздел";
+    confirmCategoryBtn.textContent = "Создать";
     categoryNameInput.value = "";
     openOverlay(categoryOverlay);
     setTimeout(function(){ categoryNameInput.focus(); }, 50);
+  });
+
+  editCategoryBtn.addEventListener("click", function(){
+    if (selectedTab === "__all__") return;
+    var cat = state.categories.find(function(c){ return c.id === selectedTab; });
+    if (!cat) return;
+    pendingCategoryThenTab = false;
+    editingCategoryId = cat.id;
+    categoryModalTitle.textContent = "Переименовать раздел";
+    confirmCategoryBtn.textContent = "Сохранить";
+    categoryNameInput.value = cat.name;
+    openOverlay(categoryOverlay);
+    setTimeout(function(){ categoryNameInput.focus(); categoryNameInput.select(); }, 50);
   });
 
   deleteCategoryBtn.addEventListener("click", function(){
@@ -793,10 +876,22 @@
     setMsg("Сохранено в раздел «" + categoryName(categoryId) + "».", "ok");
   });
 
-  /* ---------- New category flow (from tabs "+") ---------- */
+  /* ---------- New / rename category flow ---------- */
   confirmCategoryBtn.addEventListener("click", function(){
     var name = categoryNameInput.value.trim();
     if (!name){ categoryNameInput.focus(); return; }
+
+    if (editingCategoryId){
+      var cat = state.categories.find(function(c){ return c.id === editingCategoryId; });
+      if (cat) cat.name = name;
+      editingCategoryId = null;
+      saveState();
+      renderCategorySelect();
+      renderList();
+      closeOverlay(categoryOverlay);
+      return;
+    }
+
     var newCat = { id: uid(), name: name, createdAt: Date.now() };
     state.categories.push(newCat);
     saveState();
@@ -810,6 +905,7 @@
   });
   cancelCategoryBtn.addEventListener("click", function(){
     pendingCategoryThenTab = false;
+    editingCategoryId = null;
     closeOverlay(categoryOverlay);
   });
 
@@ -818,6 +914,8 @@
     viewingItemId = item.id;
     viewTitle.textContent = item.label || "Штрих-код";
     viewValue.textContent = item.value;
+    editLabelField.style.display = "none";
+    editLabelInput.value = item.label || "";
     openOverlay(viewOverlay);
 
     viewBarcodeWrap.innerHTML = "";
@@ -834,6 +932,28 @@
   }
 
   viewCloseBtn.addEventListener("click", function(){ closeOverlay(viewOverlay); });
+
+  editLabelBtn.addEventListener("click", function(){
+    editLabelField.style.display = editLabelField.style.display === "none" ? "block" : "none";
+    if (editLabelField.style.display === "block"){
+      setTimeout(function(){ editLabelInput.focus(); editLabelInput.select(); }, 50);
+    }
+  });
+
+  cancelLabelBtn.addEventListener("click", function(){
+    editLabelField.style.display = "none";
+  });
+
+  saveLabelBtn.addEventListener("click", function(){
+    if (!viewingItemId) return;
+    var item = state.items.find(function(it){ return it.id === viewingItemId; });
+    if (!item) return;
+    item.label = editLabelInput.value.trim();
+    saveState();
+    viewTitle.textContent = item.label || "Штрих-код";
+    editLabelField.style.display = "none";
+    renderList();
+  });
 
   viewDeleteBtn.addEventListener("click", function(){
     if (!viewingItemId) return;
